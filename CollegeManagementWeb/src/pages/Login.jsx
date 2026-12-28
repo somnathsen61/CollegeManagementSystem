@@ -1,21 +1,27 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import api from "../utils/api";
-import { useNavigate } from "react-router-dom";
 import toast from "../components/Toast";
 
 export default function Login() {
     const [formData, setFormData] = useState({ username: "", password: "" });
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
     const navigate = useNavigate();
 
     const handleChange = (e) => {
+        if (error) setError("");
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        setError("");
+
         if (!formData.username.trim() || !formData.password.trim()) {
-            toast.error("Please enter username and password.");
+            const msg = "Please enter both username and password.";
+            setError(msg);
+            toast.error(msg);
             return;
         }
         setLoading(true);
@@ -44,20 +50,25 @@ export default function Login() {
             navigate("/dashboard");
         } catch (err) {
             console.error("Login Error:", err);
+            let message = "Login failed. Please try again.";
             if (err.response?.status === 404) {
-                toast.error("Profile not found. Contact Admin.");
+                message = "Profile not found. Contact Admin.";
             } else if (err.response?.status === 401) {
-                toast.error("Invalid username or password.");
-            } else {
-                toast.error("Login failed. Please try again.");
+                message = typeof err.response?.data === "string" && err.response.data.trim()
+                    ? err.response.data
+                    : "Invalid username or password.";
+            } else if (typeof err.response?.data === "string" && err.response.data.trim()) {
+                message = err.response.data;
             }
+            setError(message);
+            toast.error(message);
         } finally {
             setLoading(false);
         }
     };
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 to-slate-700">
+        <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 to-slate-700 px-4">
             <div className="w-full max-w-md">
                 <div className="text-center mb-8">
                     <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-600 shadow-xl mb-4">
@@ -69,6 +80,16 @@ export default function Login() {
 
                 <div className="bg-white rounded-2xl shadow-2xl p-8">
                     <h2 className="text-xl font-bold text-gray-800 mb-6">Sign in to your account</h2>
+
+                    {error && (
+                        <div
+                            role="alert"
+                            className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                        >
+                            <span className="flex-shrink-0">⚠️</span>
+                            <span>{error}</span>
+                        </div>
+                    )}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
@@ -86,7 +107,15 @@ export default function Login() {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="block text-sm font-medium text-gray-700">Password</label>
+                                <Link
+                                    to="/forgot-password"
+                                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                                >
+                                    Forgot password?
+                                </Link>
+                            </div>
                             <input
                                 type="password"
                                 name="password"

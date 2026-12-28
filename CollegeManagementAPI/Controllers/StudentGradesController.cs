@@ -5,8 +5,11 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using CollegeManagementAPI.Data;
 using CollegeManagementAPI.Models;
+using CollegeManagementAPI.Models.DTOs;
+using CollegeManagementAPI.Services;
 
 namespace CollegeManagementAPI.Controllers
 {
@@ -15,10 +18,12 @@ namespace CollegeManagementAPI.Controllers
     public class StudentGradesController : ControllerBase
     {
         private readonly CollegeDbContext _context;
+        private readonly IEmailService _emailService;
 
-        public StudentGradesController(CollegeDbContext context)
+        public StudentGradesController(CollegeDbContext context, IEmailService emailService)
         {
             _context = context;
+            _emailService = emailService;
         }
 
         // GET: api/StudentGrades
@@ -275,36 +280,60 @@ namespace CollegeManagementAPI.Controllers
         public async Task<IActionResult> GetMarksheetReadiness(int deptId, int sem)
         {
             // 1. Find out how many subjects are actually in this semester's syllabus
-            // (e.g., 5 theory + 3 practical = 8 subjects)
             int totalSubjectsInSyllabus = await _context.Subjects
                 .CountAsync(s => s.DepartmentId == deptId && s.Semester == sem);
 
-            // 2. Get all students in this specific class
+            // 2. Get all students in this specific class along with their email from User table
             var students = await _context.Students
+                .Include(s => s.User)
                 .Where(s => s.DepartmentId == deptId && s.CurrentSemester == sem)
                 .OrderBy(s => s.EnrollmentNo)
                 .ToListAsync();
 
+            var studentIds = students.Select(s => s.StudentId).ToList();
+
+            // 3. Batch-load grades and marksheet delivery statuses for all matching students
+            var grades = await _context.StudentGrades
+                .Where(g => studentIds.Contains(g.StudentId) && g.Semester == sem)
+                .ToListAsync();
+
+            var deliveries = await _context.MarksheetDeliveries
+                .Where(d => studentIds.Contains(d.StudentId) && d.Semester == sem)
+                .ToListAsync();
+
+            var gradesByStudent = grades.GroupBy(g => g.StudentId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var deliveryByStudent = deliveries
+                .ToDictionary(d => d.StudentId, d => d);
+
             var readinessList = new List<object>();
 
-            // 3. Check each student's grading status
             foreach (var student in students)
             {
-                // Count how many grades the teachers have successfully submitted for this student
-                int subjectsGraded = await _context.StudentGrades
-                    .CountAsync(g => g.StudentId == student.StudentId
-                                  && g.Semester == sem
-                                  && g.TotalMarks != null);
+                gradesByStudent.TryGetValue(student.StudentId, out var studentGrades);
+                studentGrades ??= new List<StudentGrade>();
+
+                int subjectsGraded = studentGrades.Count(g => g.TotalMarks != null);
+                bool isReady = totalSubjectsInSyllabus > 0 && subjectsGraded == totalSubjectsInSyllabus;
+                bool isPublished = studentGrades.Count > 0 && studentGrades.All(g => g.IsPublished.GetValueOrDefault());
+
+                deliveryByStudent.TryGetValue(student.StudentId, out var delivery);
 
                 readinessList.Add(new
                 {
                     studentID = student.StudentId,
                     enrollmentNo = student.EnrollmentNo,
                     studentName = $"{student.FirstName} {student.LastName}",
+                    email = student.User?.Email ?? "",
                     totalSubjects = totalSubjectsInSyllabus,
                     gradedSubjects = subjectsGraded,
-                    // The magic boolean: True ONLY if teachers submitted everything
-                    isReady = (totalSubjectsInSyllabus > 0 && subjectsGraded == totalSubjectsInSyllabus)
+                    isReady,
+                    isPublished,
+                    isEmailSent = delivery != null,
+                    emailSentAt = delivery?.SentAt,
+                    emailSentTo = delivery?.SentToEmail,
+                    emailSentCount = delivery?.SentCount ?? 0
                 });
             }
 
@@ -453,6 +482,157 @@ namespace CollegeManagementAPI.Controllers
             }
 
             return Ok(new { message = $"Successfully unpublished {grades.Count} subjects." });
+        }
+
+        // POST: api/StudentGrades/send-marksheet
+        // Emails the generated marksheet PDF to the student and records delivery status in MarksheetDeliveries
+        [HttpPost("send-marksheet")]
+        public async Task<IActionResult> SendMarksheetEmail([FromBody] SendMarksheetEmailDto request)
+        {
+            if (request.StudentId <= 0 || request.Semester <= 0)
+                return BadRequest("Valid studentId and semester are required.");
+
+            if (string.IsNullOrWhiteSpace(request.PdfBase64))
+                return BadRequest("Marksheet PDF data is required.");
+
+            var student = await _context.Students
+                .Include(s => s.User)
+                .Include(s => s.Department)
+                .FirstOrDefaultAsync(s => s.StudentId == request.StudentId);
+
+            if (student == null)
+                return NotFound("Student not found.");
+
+            string? recipientEmail = student.User?.Email;
+            if (string.IsNullOrWhiteSpace(recipientEmail))
+                return BadRequest($"Student {student.FirstName} {student.LastName} does not have a registered email address.");
+
+            int totalSubjectsInSyllabus = await _context.Subjects
+                .CountAsync(s => s.DepartmentId == student.DepartmentId && s.Semester == request.Semester);
+
+            var grades = await _context.StudentGrades
+                .Where(g => g.StudentId == request.StudentId && g.Semester == request.Semester)
+                .ToListAsync();
+
+            int gradedCount = grades.Count(g => g.TotalMarks != null);
+            if (totalSubjectsInSyllabus == 0 || gradedCount < totalSubjectsInSyllabus)
+                return BadRequest("Cannot send marksheet until all subjects for this semester are graded.");
+
+            // Decode PDF base64 (strip optional data URI prefix)
+            string base64Data = request.PdfBase64.Trim();
+            int commaIndex = base64Data.IndexOf(',');
+            if (commaIndex >= 0)
+                base64Data = base64Data[(commaIndex + 1)..];
+
+            byte[] pdfBytes;
+            try
+            {
+                pdfBytes = Convert.FromBase64String(base64Data);
+            }
+            catch (FormatException)
+            {
+                return BadRequest("Invalid PDF base64 payload.");
+            }
+
+            if (pdfBytes.Length == 0 || pdfBytes.Length > 10 * 1024 * 1024)
+                return BadRequest("Marksheet PDF size is invalid (max 10 MB).");
+
+            // Sanity check PDF header ("%PDF")
+            if (pdfBytes.Length < 4 || pdfBytes[0] != 0x25 || pdfBytes[1] != 0x50 || pdfBytes[2] != 0x44 || pdfBytes[3] != 0x46)
+                return BadRequest("Uploaded attachment is not a valid PDF document.");
+
+            // Publish grades if requested and not yet published
+            bool publishedUpdated = false;
+            if (request.PublishIfNeeded)
+            {
+                foreach (var grade in grades)
+                {
+                    if (!grade.IsPublished.GetValueOrDefault())
+                    {
+                        grade.IsPublished = true;
+                        publishedUpdated = true;
+                    }
+                }
+            }
+
+            string fileName = string.IsNullOrWhiteSpace(request.FileName)
+                ? $"{student.EnrollmentNo}_Sem{request.Semester}_Result.pdf"
+                : Path.GetFileName(request.FileName);
+
+            string studentFullName = $"{student.FirstName} {student.LastName}";
+            string deptName = student.Department?.DepartmentName ?? "";
+            string session = grades.FirstOrDefault()?.AcademicYear ?? "";
+
+            string htmlBody = $@"
+                <div style='font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px;'>
+                    <h2 style='color: #1e293b; margin-top: 0;'>IIEST Shibpur — Official Semester Marksheet</h2>
+                    <p style='color: #475569;'>Dear <strong>{System.Net.WebUtility.HtmlEncode(studentFullName)}</strong>,</p>
+                    <p style='color: #475569;'>Please find attached your official marksheet for <strong>Semester {request.Semester}</strong>{(string.IsNullOrWhiteSpace(session) ? "" : $" (Academic Session {System.Net.WebUtility.HtmlEncode(session)})")}.</p>
+                    <table style='width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px;'>
+                        <tr><td style='padding: 6px 0; color: #64748b;'>Enrollment No:</td><td style='padding: 6px 0; font-weight: bold; color: #1e293b;'>{System.Net.WebUtility.HtmlEncode(student.EnrollmentNo)}</td></tr>
+                        <tr><td style='padding: 6px 0; color: #64748b;'>Department:</td><td style='padding: 6px 0; font-weight: bold; color: #1e293b;'>{System.Net.WebUtility.HtmlEncode(deptName)}</td></tr>
+                        <tr><td style='padding: 6px 0; color: #64748b;'>Semester:</td><td style='padding: 6px 0; font-weight: bold; color: #1e293b;'>Semester {request.Semester}</td></tr>
+                    </table>
+                    <p style='color: #475569;'>Your published results are also available on the Student Portal.</p>
+                    <p style='color: #64748b; font-size: 12px; margin-top: 24px;'>This is an automated email from the IIEST College Management System.</p>
+                </div>";
+
+            var sendResult = await _emailService.SendEmailAsync(
+                recipientEmail,
+                $"IIEST Portal — Semester {request.Semester} Marksheet ({student.EnrollmentNo})",
+                htmlBody,
+                pdfBytes,
+                fileName,
+                "application/pdf");
+
+            // Track delivery in MarksheetDeliveries table
+            int? callerUserId = null;
+            string? idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (int.TryParse(idClaim, out int parsedId))
+                callerUserId = parsedId;
+
+            var delivery = await _context.MarksheetDeliveries
+                .FirstOrDefaultAsync(d => d.StudentId == request.StudentId && d.Semester == request.Semester);
+
+            if (delivery == null)
+            {
+                delivery = new MarksheetDelivery
+                {
+                    StudentId = request.StudentId,
+                    Semester = request.Semester,
+                    SentToEmail = recipientEmail,
+                    SentAt = DateTime.UtcNow,
+                    SentCount = 1,
+                    SentByUserId = callerUserId
+                };
+                _context.MarksheetDeliveries.Add(delivery);
+            }
+            else
+            {
+                delivery.SentToEmail = recipientEmail;
+                delivery.SentAt = DateTime.UtcNow;
+                delivery.SentCount += 1;
+                delivery.SentByUserId = callerUserId;
+                _context.MarksheetDeliveries.Update(delivery);
+            }
+
+            if (publishedUpdated || delivery != null)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new
+            {
+                message = sendResult.DeliveredViaSmtp
+                    ? $"Marksheet sent to {recipientEmail}!"
+                    : $"Marksheet processed for {recipientEmail} (SMTP not configured — logged in API console).",
+                isEmailSent = true,
+                emailSentAt = delivery!.SentAt,
+                emailSentTo = delivery.SentToEmail,
+                emailSentCount = delivery.SentCount,
+                isPublished = true,
+                deliveredViaSmtp = sendResult.DeliveredViaSmtp
+            });
         }
 
 

@@ -16,11 +16,19 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-// Response interceptor: handle 401 auto-logout
+// Response interceptor: handle 401 auto-logout (skip on login / auth pages so errors display properly)
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
+        const requestUrl = (error.config?.url || "").toLowerCase();
+        const isAuthRequest =
+            requestUrl.includes("/api/auth/login") ||
+            requestUrl.includes("/api/auth/forgot-password") ||
+            requestUrl.includes("/api/auth/verify-reset-token") ||
+            requestUrl.includes("/api/auth/reset-password");
+        const isPublicPage = ["/", "/forgot-password", "/reset-password"].includes(window.location.pathname);
+
+        if (error.response?.status === 401 && !isAuthRequest && !isPublicPage) {
             localStorage.clear();
             window.location.href = "/";
         }

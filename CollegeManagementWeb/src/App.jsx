@@ -14,6 +14,9 @@ import RegisterUser from "./pages/RegisterUser";
 import ManageSubjects from "./pages/ManageSubjects";
 import ManageUsers from "./pages/ManageUsers";
 import ManageDepartments from "./pages/ManageDepartments";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import ChangePassword from "./pages/ChangePassword";
 
 function App() {
     return (
@@ -27,14 +30,17 @@ function App() {
                 }}
             />
             <Routes>
-                {/* Public Route */}
+                {/* Public Routes */}
                 <Route path="/" element={<Login />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
 
                 {/* Protected Routes — require login */}
                 <Route element={<ProtectedRoute />}>
                     <Route element={<Layout />}>
                         <Route path="/dashboard" element={<Dashboard />} />
                         <Route path="/profile" element={<Profile />} />
+                        <Route path="/change-password" element={<ChangePassword />} />
                         <Route path="/grades" element={<Grades />} />
                         <Route path="/my-classes" element={<MyClasses />} />
                         <Route path="/grade-entry/:allocationId" element={<GradeEntry />} />

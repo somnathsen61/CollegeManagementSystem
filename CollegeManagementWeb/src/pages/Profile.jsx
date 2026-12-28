@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../utils/api";
 
 function InfoRow({ label, value }) {
@@ -98,6 +99,14 @@ export default function Profile() {
                     <div className="grid grid-cols-2 gap-y-4">
                         <InfoRow label="Phone" value={profile.phone} />
                         <InfoRow label="Status" value="Active" />
+                    </div>
+                    <div className="mt-6 pt-4 border-t border-gray-100">
+                        <Link
+                            to="/change-password"
+                            className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition"
+                        >
+                            🔑 Change / Reset Password
+                        </Link>
                     </div>
                 </div>
             </div>

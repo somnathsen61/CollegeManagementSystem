@@ -1,6 +1,7 @@
 // Add these using statements at the top if missing:
 using Microsoft.EntityFrameworkCore;
 using CollegeManagementAPI.Data; // Replace with your actual namespace
+using CollegeManagementAPI.Services;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -15,6 +16,9 @@ builder.Services.AddSwaggerGen();
 // Add the DbContext service
 builder.Services.AddDbContext<CollegeDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// Register Email Service (SMTP with dev console fallback)
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 // Add services to the container.
 

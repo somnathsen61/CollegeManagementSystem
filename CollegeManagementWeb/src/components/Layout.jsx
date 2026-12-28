@@ -23,15 +23,19 @@ export default function Layout() {
             { name: "Manage Subjects",       path: "/manage-subjects",      icon: "📚" },
             { name: "Assign Subjects",       path: "/allocate-subject",     icon: "🔗" },
             { name: "Generate Marksheets",   path: "/generate-marksheets",  icon: "📄" },
+            { name: "Change Password",       path: "/change-password",      icon: "🔑" },
         ],
         Teacher: [
-            { name: "Dashboard",  path: "/dashboard",  icon: "📊" },
-            { name: "My Classes", path: "/my-classes", icon: "🏫" },
+            { name: "Dashboard",       path: "/dashboard",       icon: "📊" },
+            { name: "My Classes",      path: "/my-classes",      icon: "🏫" },
+            { name: "My Profile",      path: "/profile",         icon: "👤" },
+            { name: "Change Password", path: "/change-password", icon: "🔑" },
         ],
         Student: [
-            { name: "Dashboard", path: "/dashboard", icon: "📊" },
-            { name: "My Profile", path: "/profile",   icon: "👤" },
-            { name: "My Grades",  path: "/grades",    icon: "📝" },
+            { name: "Dashboard",       path: "/dashboard",       icon: "📊" },
+            { name: "My Profile",      path: "/profile",         icon: "👤" },
+            { name: "My Grades",       path: "/grades",          icon: "📝" },
+            { name: "Change Password", path: "/change-password", icon: "🔑" },
         ],
     };
 

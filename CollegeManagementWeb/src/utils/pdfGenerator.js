@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
-export const generateMarksheetPDF = (data) => {
+const buildMarksheetDoc = (data) => {
     const doc = new jsPDF("p", "mm", "a4");
     const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -144,6 +144,19 @@ export const generateMarksheetPDF = (data) => {
     doc.text(`SGPA: ${data.sgpa.toFixed(2)}`, 15, finalY + 18);
     doc.text("Remark: Pass", 15, finalY + 25);
 
-    // Save the PDF
-    doc.save(`${data.enrollmentNo}_Sem${data.semester}_Result.pdf`);
+    const fileName = `${data.enrollmentNo}_Sem${data.semester}_Result.pdf`;
+    return { doc, fileName };
+};
+
+export const generateMarksheetPDF = (data) => {
+    const { doc, fileName } = buildMarksheetDoc(data);
+    doc.save(fileName);
+};
+
+export const generateMarksheetPDFBase64 = (data) => {
+    const { doc, fileName } = buildMarksheetDoc(data);
+    // Returns raw base64 string (without data URI prefix) for backend email attachment
+    const dataUri = doc.output("datauristring");
+    const base64 = dataUri.includes(",") ? dataUri.split(",")[1] : dataUri;
+    return { base64, fileName };
 };
