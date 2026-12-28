@@ -1,5 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace CollegeManagementAPI.Models;
 
@@ -19,9 +21,15 @@ public partial class Subject
 
     public string SubjectLevel { get; set; } = null!;
 
-    public virtual Department Department { get; set; } = null!;
+    [JsonIgnore]
+    [ValidateNever]
+    public virtual Department? Department { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<StudentGrade> StudentGrades { get; set; } = new List<StudentGrade>();
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<TeacherSubjectAllocation> TeacherSubjectAllocations { get; set; } = new List<TeacherSubjectAllocation>();
 }

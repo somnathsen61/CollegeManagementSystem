@@ -1,4 +1,4 @@
-﻿using CollegeManagementAPI.Data;
+using CollegeManagementAPI.Data;
 using CollegeManagementAPI.Models;
 using CollegeManagementAPI.Models.DTOs;
 using Microsoft.AspNetCore.Mvc;
@@ -52,7 +52,7 @@ namespace CollegeManagementAPI.Controllers
                 {
                     UserId = newUser.UserId, // Link to the user we just made
                     DepartmentId = request.DepartmentId,
-                    EnrollmentNo = request.Username, // Enrollment is the Username
+                    EnrollmentNo = request.EnrollmentNo ?? request.Username, // Use explicit EnrollmentNo or fall back to Username
                     FirstName = request.FirstName,
                     LastName = request.LastName,
                     Phone = request.Phone,

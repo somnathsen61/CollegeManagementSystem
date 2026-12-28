@@ -1,5 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace CollegeManagementAPI.Models;
 
@@ -25,9 +27,14 @@ public partial class Student
 
     public string? Phone { get; set; }
 
+    [ValidateNever]
     public virtual Department? Department { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<StudentGrade> StudentGrades { get; set; } = new List<StudentGrade>();
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual User? User { get; set; }
 }

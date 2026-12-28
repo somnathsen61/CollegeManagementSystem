@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -234,7 +234,7 @@ namespace CollegeManagementAPI.Controllers
         //}
 
         // POST: api/StudentGrades/process-results
-        // This calculates the Grade (AA, BB, etc.) based on TotalMarks
+        // This calculates the Grade (A+, A, B, etc.) based on TotalMarks using IIEST Shibpur scale
         [HttpPost("process-results")]
         public async Task<IActionResult> ProcessResults()
         {
@@ -250,24 +250,12 @@ namespace CollegeManagementAPI.Controllers
 
             foreach (var grade in grades)
             {
-                // 2. Logic to assign Grade (You can customize this logic)
-                decimal score = grade.TotalMarks ?? 0;
-                string letterGrade = "F";
-
-                if (score >= 90) letterGrade = "AA";      // Outstanding
-                else if (score >= 80) letterGrade = "AB"; // Excellent
-                else if (score >= 70) letterGrade = "BB"; // Very Good
-                else if (score >= 60) letterGrade = "BC"; // Good
-                else if (score >= 50) letterGrade = "CC"; // Fair
-                else if (score >= 40) letterGrade = "CD"; // Average
-                else letterGrade = "F";                   // Fail
-
-                // 3. Update the record
-                grade.GradeObtained = letterGrade;
+                // 2. Assign Grade using IIEST Shibpur scale (same as CalculateLetterGrade helper)
+                grade.GradeObtained = CalculateLetterGrade(grade.TotalMarks);
                 processedCount++;
             }
 
-            // 4. Save changes
+            // 3. Save changes
             await _context.SaveChangesAsync();
 
             return Ok(new { message = $"Successfully processed {processedCount} student grades." });
@@ -434,6 +422,37 @@ namespace CollegeManagementAPI.Controllers
             }
 
             return Ok(new { message = $"Successfully published {grades.Count} subjects." });
+        }
+
+        // POST: api/StudentGrades/unpublish/5/5
+        [HttpPost("unpublish/{studentId}/{sem}")]
+        public async Task<IActionResult> UnpublishGrades(int studentId, int sem)
+        {
+            var grades = await _context.StudentGrades
+                .Where(g => g.StudentId == studentId && g.Semester == sem)
+                .ToListAsync();
+
+            if (!grades.Any())
+                return NotFound("No grades found for this student and semester.");
+
+            int unpublishedCount = 0;
+            foreach (var grade in grades)
+            {
+                // Toggle the flag to false
+                if (grade.IsPublished.GetValueOrDefault())
+                {
+                    grade.IsPublished = false;
+                    unpublishedCount++;
+                }
+            }
+
+            // Only call SaveChanges if we actually updated something
+            if (unpublishedCount > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            return Ok(new { message = $"Successfully unpublished {grades.Count} subjects." });
         }
 
 

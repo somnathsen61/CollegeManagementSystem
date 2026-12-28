@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
+import api from "../utils/api";
+import toast from "../components/Toast";
 import { useNavigate } from "react-router-dom";
 
 export default function RegisterUser() {
@@ -33,7 +34,7 @@ export default function RegisterUser() {
         // Fetch Departments for the dropdown
         const fetchDepts = async () => {
             try {
-                const res = await axios.get("https://localhost:7028/api/Departments");
+                const res = await api.get("/api/Departments");
                 setDepartments(res.data);
             } catch (err) {
                 console.error("Failed to load departments", err);
@@ -48,7 +49,20 @@ export default function RegisterUser() {
         const numFields = ["departmentId", "batchYear", "currentSemester"];
         const finalValue = numFields.includes(name) && value !== "" ? parseInt(value) : value;
 
-        setForm({ ...form, [name]: finalValue });
+        setForm(prev => {
+            const updated = { ...prev, [name]: finalValue };
+            // Auto-sync username with enrollmentNo or employeeId to avoid confusion (B10)
+            if (name === "enrollmentNo" && (!prev.username || prev.username === prev.enrollmentNo)) {
+                updated.username = value;
+            } else if (name === "username" && prev.role === "Student" && (!prev.enrollmentNo || prev.enrollmentNo === prev.username)) {
+                updated.enrollmentNo = value;
+            } else if (name === "employeeId" && (!prev.username || prev.username === prev.employeeId)) {
+                updated.username = value;
+            } else if (name === "username" && prev.role === "Teacher" && (!prev.employeeId || prev.employeeId === prev.username)) {
+                updated.employeeId = value;
+            }
+            return updated;
+        });
     };
 
     const handleSubmit = async (e) => {
@@ -70,17 +84,17 @@ export default function RegisterUser() {
 
             // Add specific fields based on role
             if (form.role === "Student") {
-                payload.enrollmentNo = form.enrollmentNo;
+                payload.enrollmentNo = form.enrollmentNo || form.username;
                 payload.program = form.program;
                 payload.batchYear = form.batchYear;
                 payload.currentSemester = form.currentSemester;
             } else if (form.role === "Teacher") {
-                payload.employeeID = form.employeeId;
+                payload.employeeID = form.employeeId || form.username;
                 payload.designation = form.designation;
             }
 
-            await axios.post("https://localhost:7028/api/Auth/register", payload);
-            alert(`${form.role} Registered Successfully!`);
+            await api.post("/api/Auth/register", payload);
+            toast.success(`${form.role} registered successfully!`);
 
             // Optionally redirect to dashboard or clear form
             navigate("/dashboard");
@@ -88,9 +102,9 @@ export default function RegisterUser() {
             console.error("Registration Error:", err.response?.data || err);
             const errData = err.response?.data;
             if (typeof errData === "object" && errData.errors) {
-                alert("Validation Failed:\n" + JSON.stringify(errData.errors));
+                toast.error("Validation Failed: " + JSON.stringify(errData.errors));
             } else {
-                alert(errData?.message || errData || "Failed to register user.");
+                toast.error(errData?.message || errData || "Failed to register user.");
             }
         } finally {
             setLoading(false);
@@ -116,8 +130,18 @@ export default function RegisterUser() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700">Username (Login ID)</label>
-                            <input type="text" name="username" value={form.username} onChange={handleChange} required className="w-full border rounded p-2 mt-1" placeholder="e.g. 2024CSB101" />
+                            <label className="block text-sm font-medium text-gray-700">
+                                {form.role === "Student" ? "Username / Roll No" : form.role === "Teacher" ? "Username / Emp ID" : "Username"} (Login ID)
+                            </label>
+                            <input
+                                type="text"
+                                name="username"
+                                value={form.username}
+                                onChange={handleChange}
+                                required
+                                className="w-full border rounded p-2 mt-1 focus:ring-2 focus:ring-blue-500 outline-none"
+                                placeholder={form.role === "Student" ? "e.g. 2024CSB101" : form.role === "Teacher" ? "e.g. EMP402" : "e.g. admin"}
+                            />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700">Password</label>

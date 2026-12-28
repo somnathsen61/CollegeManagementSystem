@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -23,9 +23,19 @@ namespace CollegeManagementAPI.Controllers
 
         // GET: api/Students
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<Student>>> GetStudents()
+        public async Task<IActionResult> GetStudents([FromQuery] int page = 1, [FromQuery] int pageSize = 50)
         {
-            return await _context.Students.ToListAsync();
+            if (page < 1) page = 1;
+            if (pageSize < 1) pageSize = 50;
+
+            var query = _context.Students.AsQueryable();
+            int total = await query.CountAsync();
+            var data = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return Ok(new { data, total, page, pageSize });
         }
 
         // GET: api/Students/5
@@ -103,6 +113,34 @@ namespace CollegeManagementAPI.Controllers
         private bool StudentExists(int id)
         {
             return _context.Students.Any(e => e.StudentId == id);
+        }
+
+        // GET: api/Students/count
+        [HttpGet("count")]
+        public async Task<IActionResult> GetStudentCount()
+        {
+            int count = await _context.Students.CountAsync();
+            return Ok(new { count });
+        }
+
+        // GET: api/Students/search?q=searchTerm
+        // F21: Search students by FirstName, LastName, or EnrollmentNo (case-insensitive)
+        [HttpGet("search")]
+        public async Task<IActionResult> SearchStudents([FromQuery] string q)
+        {
+            if (string.IsNullOrWhiteSpace(q))
+                return BadRequest("Search query cannot be empty.");
+
+            string search = q.ToLower();
+            var students = await _context.Students
+                .Include(s => s.Department)
+                .Where(s =>
+                    s.FirstName.ToLower().Contains(search) ||
+                    s.LastName.ToLower().Contains(search) ||
+                    s.EnrollmentNo.ToLower().Contains(search))
+                .ToListAsync();
+
+            return Ok(students);
         }
 
         // GET: api/Students/user/5

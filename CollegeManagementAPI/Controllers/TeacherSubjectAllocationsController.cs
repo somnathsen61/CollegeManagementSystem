@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -78,6 +78,15 @@ namespace CollegeManagementAPI.Controllers
         [HttpPost]
         public async Task<ActionResult<TeacherSubjectAllocation>> PostTeacherSubjectAllocation(TeacherSubjectAllocation teacherSubjectAllocation)
         {
+            // B7: Check for duplicate allocation (same TeacherId + SubjectId + AcademicYear)
+            bool duplicateExists = await _context.TeacherSubjectAllocations.AnyAsync(a =>
+                a.TeacherId == teacherSubjectAllocation.TeacherId &&
+                a.SubjectId == teacherSubjectAllocation.SubjectId &&
+                a.AcademicYear == teacherSubjectAllocation.AcademicYear);
+
+            if (duplicateExists)
+                return BadRequest("This subject is already allocated to this teacher for the given academic year.");
+
             _context.TeacherSubjectAllocations.Add(teacherSubjectAllocation);
             await _context.SaveChangesAsync();
 

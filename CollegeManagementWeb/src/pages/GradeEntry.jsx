@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import axios from "axios";
+import api from "../utils/api";
+import toast from "../components/Toast";
 import { useParams, useNavigate } from "react-router-dom";
 
 export default function GradeEntry() {
@@ -29,16 +30,16 @@ export default function GradeEntry() {
         const initPage = async () => {
             try {
                 const userId = localStorage.getItem("userId");
-                const teacherRes = await axios.get(`https://localhost:7028/api/Teachers/user/${userId}`);
+                const teacherRes = await api.get(`/api/Teachers/user/${userId}`);
                 const teacherId = teacherRes.data.teacherId || teacherRes.data.teacherID;
 
-                const allAllocations = await axios.get(`https://localhost:7028/api/TeacherSubjectAllocations/teacher/${teacherId}`);
+                const allAllocations = await api.get(`/api/TeacherSubjectAllocations/teacher/${teacherId}`);
                 const currentClass = allAllocations.data.find(a =>
                     (a.allocationId || a.allocationID || a.AllocationID) == allocationId
                 );
 
                 if (!currentClass) {
-                    alert("Class not found!");
+                    toast.error("Class not found!");
                     navigate("/my-classes");
                     return;
                 }
@@ -48,13 +49,13 @@ export default function GradeEntry() {
                 const deptId = currentClass.departmentId || currentClass.departmentID || currentClass.DepartmentID;
                 const subjectId = currentClass.subjectId || currentClass.subjectID || currentClass.SubjectID;
 
-                const studentsRes = await axios.get(
-                    `https://localhost:7028/api/Students/filter?deptId=${deptId}&sem=${currentClass.semester}`
+                const studentsRes = await api.get(
+                    `/api/Students/filter?deptId=${deptId}&sem=${currentClass.semester}`
                 );
                 setStudents(studentsRes.data);
 
-                const existingGradesRes = await axios.get(
-                    `https://localhost:7028/api/StudentGrades/class/${subjectId}/${currentClass.semester}`
+                const existingGradesRes = await api.get(
+                    `/api/StudentGrades/class/${subjectId}/${currentClass.semester}`
                 );
                 const savedGrades = existingGradesRes.data;
 
@@ -134,19 +135,19 @@ export default function GradeEntry() {
         });
 
         if (gradesToSubmit.length === 0) {
-            alert("No marks entered to save!");
+            toast.warning("No marks entered to save!");
             return;
         }
 
         try {
-            const response = await axios.post("https://localhost:7028/api/StudentGrades/bulk", gradesToSubmit);
-            alert(response.data.message || "Marks Submitted Successfully!");
+            const response = await api.post("/api/StudentGrades/bulk", gradesToSubmit);
+            toast.success(response.data.message || "Marks submitted successfully!");
         } catch (error) {
             const errData = error.response?.data;
             if (errData && errData.errors) {
-                alert("Validation Failed:\n" + Object.entries(errData.errors).map(([k, v]) => `${k}: ${v}`).join("\n"));
+                toast.error("Validation Failed: " + Object.entries(errData.errors).map(([k, v]) => `${k}: ${v}`).join(", "));
             } else {
-                alert(errData?.title || "Failed to submit marks.");
+                toast.error(errData?.title || "Failed to submit marks.");
             }
         }
     };
@@ -159,7 +160,13 @@ export default function GradeEntry() {
         return i + mid + end;
     };
 
-    if (loading) return <div className="p-8">Loading class list...</div>;
+    if (loading) return (
+        <div className="max-w-6xl mx-auto animate-pulse">
+            <div className="h-8 bg-gray-200 rounded w-64 mb-2"></div>
+            <div className="h-4 bg-gray-200 rounded w-48 mb-8"></div>
+            <div className="bg-white rounded-xl shadow-sm h-64 border border-gray-100"></div>
+        </div>
+    );
 
     return (
         <div className="max-w-6xl mx-auto mb-10">
