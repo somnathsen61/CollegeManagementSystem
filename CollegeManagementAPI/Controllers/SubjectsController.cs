@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -94,6 +94,15 @@ namespace CollegeManagementAPI.Controllers
                 return NotFound();
             }
 
+            // Check if subject is referenced in allocations or student grades
+            bool hasAllocations = await _context.TeacherSubjectAllocations.AnyAsync(a => a.SubjectId == id);
+            bool hasGrades = await _context.StudentGrades.AnyAsync(g => g.SubjectId == id);
+
+            if (hasAllocations || hasGrades)
+            {
+                return BadRequest("Cannot delete subject because it has active faculty allocations or student grades associated with it.");
+            }
+
             _context.Subjects.Remove(subject);
             await _context.SaveChangesAsync();
 
@@ -103,6 +112,18 @@ namespace CollegeManagementAPI.Controllers
         private bool SubjectExists(int id)
         {
             return _context.Subjects.Any(e => e.SubjectId == id);
+        }
+
+        // GET: api/Subjects/department/1
+        // F24: Return all subjects for a given department, ordered by Semester then SubjectCode
+        [HttpGet("department/{deptId}")]
+        public async Task<ActionResult<IEnumerable<Subject>>> GetSubjectsByDepartment(int deptId)
+        {
+            return await _context.Subjects
+                .Where(s => s.DepartmentId == deptId)
+                .OrderBy(s => s.Semester)
+                .ThenBy(s => s.SubjectCode)
+                .ToListAsync();
         }
     }
 }

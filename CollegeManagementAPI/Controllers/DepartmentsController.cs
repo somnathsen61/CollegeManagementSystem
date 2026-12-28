@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -92,6 +92,16 @@ namespace CollegeManagementAPI.Controllers
             if (department == null)
             {
                 return NotFound();
+            }
+
+            // Check if department is referenced by Students, Teachers, or Subjects
+            bool hasStudents = await _context.Students.AnyAsync(s => s.DepartmentId == id);
+            bool hasTeachers = await _context.Teachers.AnyAsync(t => t.DepartmentId == id);
+            bool hasSubjects = await _context.Subjects.AnyAsync(sub => sub.DepartmentId == id);
+
+            if (hasStudents || hasTeachers || hasSubjects)
+            {
+                return BadRequest("Cannot delete department because it has associated students, teachers, or subjects. Please reassign or remove them first.");
             }
 
             _context.Departments.Remove(department);

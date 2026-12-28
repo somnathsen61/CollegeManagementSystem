@@ -1,5 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace CollegeManagementAPI.Models;
 
@@ -21,9 +23,14 @@ public partial class Teacher
 
     public string? Phone { get; set; }
 
-    public virtual Department Department { get; set; } = null!;
+    [ValidateNever]
+    public virtual Department? Department { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual ICollection<TeacherSubjectAllocation> TeacherSubjectAllocations { get; set; } = new List<TeacherSubjectAllocation>();
 
-    public virtual User User { get; set; } = null!;
+    [JsonIgnore]
+    [ValidateNever]
+    public virtual User? User { get; set; }
 }

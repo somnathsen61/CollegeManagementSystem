@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using CollegeManagementAPI.Models;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +29,10 @@ public partial class CollegeDbContext : DbContext
     public virtual DbSet<TeacherSubjectAllocation> TeacherSubjectAllocations { get; set; }
 
     public virtual DbSet<User> Users { get; set; }
+
+    public virtual DbSet<PasswordResetToken> PasswordResetTokens { get; set; }
+
+    public virtual DbSet<MarksheetDelivery> MarksheetDeliveries { get; set; }
 
 //    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
 //#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
@@ -207,6 +211,41 @@ public partial class CollegeDbContext : DbContext
             entity.Property(e => e.PasswordHash).HasMaxLength(255);
             entity.Property(e => e.Role).HasMaxLength(20);
             entity.Property(e => e.Username).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<PasswordResetToken>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.TokenHash).IsUnique();
+            entity.Property(e => e.TokenHash).HasMaxLength(128);
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(getutcdate())")
+                .HasColumnType("datetime2(7)");
+            entity.Property(e => e.ExpiresAt).HasColumnType("datetime2(7)");
+            entity.Property(e => e.UsedAt).HasColumnType("datetime2(7)");
+
+            entity.HasOne(d => d.User).WithMany()
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MarksheetDelivery>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.StudentId, e.Semester }).IsUnique();
+            entity.Property(e => e.SentToEmail).HasMaxLength(100);
+            entity.Property(e => e.SentCount).HasDefaultValue(1);
+            entity.Property(e => e.SentAt)
+                .HasDefaultValueSql("(getutcdate())")
+                .HasColumnType("datetime2(7)");
+
+            entity.HasOne(d => d.Student).WithMany()
+                .HasForeignKey(d => d.StudentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(d => d.SentByUser).WithMany()
+                .HasForeignKey(d => d.SentByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         OnModelCreatingPartial(modelBuilder);

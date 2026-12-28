@@ -1,4 +1,4 @@
-﻿namespace CollegeManagementAPI.Models.DTOs
+namespace CollegeManagementAPI.Models.DTOs
 {
     public class RegisterDto
     {
@@ -15,6 +15,7 @@
         public int DepartmentId { get; set; }
 
         // Student Only
+        public string? EnrollmentNo { get; set; }
         public string? Program { get; set; }
         public int? CurrentSemester { get; set; }
         public int? BatchYear { get; set; }

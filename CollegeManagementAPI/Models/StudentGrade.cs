@@ -1,5 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace CollegeManagementAPI.Models;
 
@@ -33,9 +35,14 @@ public partial class StudentGrade
 
     public DateTime? ModifiedDate { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual TeacherSubjectAllocation? Allocation { get; set; }
 
+    [JsonIgnore]
+    [ValidateNever]
     public virtual Student? Student { get; set; }
 
+    [ValidateNever]
     public virtual Subject? Subject { get; set; }
 }

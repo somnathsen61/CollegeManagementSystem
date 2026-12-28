@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace CollegeManagementAPI.Models;
 
@@ -21,7 +22,9 @@ public partial class User
 
     public DateTime? ModifiedAt { get; set; }
 
+    [JsonIgnore]
     public virtual Student? Student { get; set; }
 
+    [JsonIgnore]
     public virtual Teacher? Teacher { get; set; }
 }
